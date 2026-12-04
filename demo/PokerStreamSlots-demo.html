@@ -1,0 +1,756 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokerStreamSlots демо</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: заглавие → сцена 16:9 (мащабирана 1280×720: вляво мониторът с масите, вдясно прозорецът за стрийма, долу надпис) → контроли → справочник с клавишите */
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --line: #2a313b;
+  --fg: #e8ecf1;
+  --muted: #8b95a3;
+  --accent: #3d8bfd;     /* синьо: „+ Добави маса“, курсорни акценти */
+  --danger: #d9534f;     /* червено: „− Махни“, НА СТРИЙМА */
+  --ok: #2fa36b;         /* зелено: „тази маса е тук“ */
+  --click: #ffd23f;      /* кръгче на клика */
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 18px; }
+header h1 { font-family: var(--font-display); font-size: 1.9rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+
+/* ---------- сцена ---------- */
+.viewport { position: relative; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: #0b0e12; }
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; background: radial-gradient(ellipse at 30% 20%, #1a2230 0%, #0f1319 60%); overflow: hidden; }
+.stage.instant *, .stage.instant { transition: none !important; }
+.region-label { position: absolute; font: 600 12px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* маса */
+.tbl { position: absolute; width: 305px; height: 216px; border-radius: 6px; overflow: hidden; background: #1b1f26; box-shadow: 0 6px 18px rgba(0,0,0,.45); border: 1px solid #333a45; transition: opacity .5s, transform .5s; }
+.tbl.closing { opacity: 0; transform: scale(.94); }
+.tbar { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; background: #262c35; font: 600 9.5px var(--font-body); color: #d6dbe2; white-space: nowrap; }
+.tbar .ttl { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.tbar .wbtn { color: #8d96a3; letter-spacing: 3px; }
+.live { background: var(--danger); color: #fff; border-radius: 3px; padding: 1px 5px; font-size: 8.5px; letter-spacing: .04em; }
+.tbody { position: relative; height: 194px; background: radial-gradient(ellipse at 50% 40%, #2b313b 0%, #15181d 75%); }
+.oval { position: absolute; left: 12%; right: 12%; top: 17%; bottom: 23%; border-radius: 50%; background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--felt) 85%, #fff 15%) 0%, var(--felt) 55%, color-mix(in srgb, var(--felt) 55%, #000 45%) 100%); border: 6px solid #2b2f36; box-shadow: inset 0 0 0 2px rgba(255,255,255,.08), 0 4px 10px rgba(0,0,0,.5); }
+.pot { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font: 700 8.5px var(--font-body); color: #fff; background: rgba(0,0,0,.45); padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+.board { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: flex; gap: 2px; }
+.c { width: 17px; height: 23px; background: #fff; border-radius: 2px; font: 700 8.5px var(--font-body); color: #1d2430; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.c.r { color: #c62828; }
+.seat { position: absolute; transform: translate(-50%, -50%); background: rgba(10,12,16,.85); border: 1px solid #3a414c; border-radius: 4px; padding: 1px 5px; text-align: center; font: 600 7.5px/1.25 var(--font-body); color: #cfd5dd; white-space: nowrap; }
+.seat b { display: block; color: #fff; font-size: 8px; }
+.hero { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; }
+.hero .cards { display: flex; gap: 2px; }
+.ended { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); font: 700 13px var(--font-display); color: #fff; opacity: 0; transition: opacity .3s; text-align: center; }
+.ended.show { opacity: 1; }
+
+/* прозорец за стрийма */
+.sw { position: absolute; left: 660px; top: 44px; width: 600px; border-radius: 6px; overflow: hidden; border: 1px solid #3a4250; box-shadow: 0 10px 30px rgba(0,0,0,.55); background: #101014; }
+.sw .wtitle { height: 28px; background: #f3f4f6; color: #222; display: flex; align-items: center; padding: 0 10px; font: 500 12px var(--font-body); gap: 8px; }
+.sw .wtitle .wb { margin-left: auto; letter-spacing: 12px; color: #555; }
+.sw .canvas { position: relative; width: 600px; height: 338px; background: #101014; }
+.ph { position: absolute; border: 2px dashed rgba(140,140,155,.35); border-radius: 3px; display: grid; place-items: center; color: rgba(160,160,175,.6); font: 500 14px var(--font-body); transition: all .5s; }
+.thumb { position: absolute; transform-origin: 0 0; transition: left .55s ease, top .55s ease, transform .55s ease, opacity .4s; pointer-events: none; }
+.thumb .tbl { position: relative; box-shadow: none; }
+.thumb.out { opacity: 0; }
+.obs-tag { position: absolute; left: 660px; top: 420px; width: 600px; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.obs-tag .arrow { flex: 0 0 auto; font: 700 18px var(--font-mono); color: var(--accent); }
+
+/* модалче (като в приложението) */
+.picker { position: absolute; z-index: 20; background: #1c1c22; border: 1px solid #3a3a46; border-radius: 4px; padding: 8px; width: 270px; box-shadow: 0 12px 30px rgba(0,0,0,.6); display: grid; gap: 6px; transform-origin: 50% 0; animation: pop .16s ease-out; }
+@keyframes pop { from { transform: scale(.92); opacity: 0; } }
+.picker .ph1 { font: 700 11.5px var(--font-body); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker .ph2 { font: 500 10px var(--font-body); color: #9696a5; }
+.picker .grid { display: grid; gap: 5px; }
+.picker .slot { background: #2e2e38; border: 1px solid #555564; color: #fff; border-radius: 2px; padding: 8px 4px; text-align: center; font: 600 11px/1.3 var(--font-body); min-height: 50px; display: grid; place-content: center; transition: background .15s; }
+.picker .slot small { display: block; font-weight: 500; color: #b9bcc6; font-size: 9.5px; }
+.picker .slot.here { background: #206e48; }
+.picker .slot.hot, .picker .act.hot { outline: 2px solid var(--click); outline-offset: 1px; }
+.picker .act { border-radius: 2px; padding: 7px; text-align: center; font: 700 11.5px var(--font-body); color: #fff; }
+.picker .add { background: #28508c; border: 1px solid #4678be; }
+.picker .rem { background: #8c2d2d; border: 1px solid #be5050; }
+
+/* контекстно меню (десен клик в прозореца за стрийма) */
+.menu { position: absolute; z-index: 20; background: #2b2b2b; border: 1px solid #454545; border-radius: 6px; padding: 4px; width: 210px; box-shadow: 0 10px 24px rgba(0,0,0,.55); font: 500 12px var(--font-body); color: #eee; animation: pop .14s ease-out; }
+.menu div { padding: 6px 10px; border-radius: 4px; }
+.menu .dim { color: #999; font-size: 11px; }
+.menu .sep { height: 1px; padding: 0; margin: 4px 2px; background: #454545; }
+.menu .hot { background: #3d4a5c; }
+
+/* курсор, клик, мишка, клавиши */
+.cursor { position: absolute; z-index: 40; left: 0; top: 0; width: 0; height: 0; transition-property: left, top; transition-timing-function: cubic-bezier(.45,.05,.3,1); pointer-events: none; }
+.cursor svg.arrow { position: absolute; left: -2px; top: -1px; width: 22px; height: 30px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.ripple { position: absolute; z-index: 39; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 3px solid var(--click); pointer-events: none; animation: ripple .7s ease-out forwards; }
+@keyframes ripple { to { transform: scale(4.2); opacity: 0; } }
+.badge { position: absolute; left: 22px; top: 20px; display: flex; align-items: center; gap: 6px; background: rgba(12,14,18,.92); border: 1px solid #3c4552; border-radius: 6px; padding: 4px 8px 4px 5px; white-space: nowrap; font: 600 12px var(--font-body); color: #fff; opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s; }
+.badge.show { opacity: 1; transform: none; }
+.mouse rect, .mouse path { fill: #2a313b; stroke: #9aa4b2; stroke-width: 1.5; }
+.mouse .on { fill: var(--click); stroke: var(--click); }
+.keys { display: flex; gap: 4px; }
+.kbd { font: 700 12px var(--font-mono); background: #f1f3f6; color: #1d2430; border-radius: 4px; padding: 2px 7px; box-shadow: 0 2px 0 #9aa4b2; }
+
+/* надпис долу */
+.caption { position: absolute; left: 20px; right: 20px; bottom: 18px; height: 150px; background: rgba(20,25,32,.92); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; align-content: center; }
+.caption .num { grid-row: span 2; font: 700 40px/1 var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; align-self: center; min-width: 70px; }
+.caption .num small { display: block; font: 600 12px var(--font-body); color: var(--muted); letter-spacing: .06em; margin-top: 4px; }
+.caption .main { font: 600 22px/1.3 var(--font-display); color: #fff; text-wrap: balance; }
+.caption .how { font: 500 15px var(--font-body); color: var(--click); min-height: 1.4em; }
+
+/* ---------- OBS (анимирана настройка) ---------- */
+.obs { position: absolute; z-index: 15; left: 20px; top: 30px; width: 1240px; height: 506px; background: #272a33; border: 1px solid #3c404b; border-radius: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.6); overflow: hidden; font: 500 12px var(--font-body); color: #e6e8ec; opacity: 0; transform: scale(.98); transition: opacity .35s, transform .35s; pointer-events: none; }
+.obs.show { opacity: 1; transform: none; }
+.obs .menubar { height: 26px; display: flex; gap: 16px; align-items: center; padding: 0 12px; background: #1d1f26; color: #cfd2d8; font-size: 12px; }
+.obs .menubar b { font-family: var(--font-display); color: #fff; margin-right: 6px; }
+.obs .preview { position: absolute; left: 50%; top: 40px; width: 480px; height: 270px; transform: translateX(-50%); background: #000; border: 1px solid #3c404b; overflow: hidden; }
+.obs .preview .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #555b66; font-size: 13px; }
+.obs .docks { position: absolute; left: 10px; right: 10px; top: 326px; bottom: 10px; display: grid; grid-template-columns: 220px 300px 1fr 260px; gap: 8px; }
+.obs .dock { background: #1f2129; border: 1px solid #3a3e49; border-radius: 4px; display: grid; grid-template-rows: 24px 1fr 30px; overflow: hidden; min-width: 0; }
+.obs .dock h4 { margin: 0; padding: 4px 8px; font: 600 11.5px var(--font-body); background: #2b2e38; color: #dfe2e7; }
+.obs .dock .list { padding: 4px; display: grid; align-content: start; gap: 2px; }
+.obs .dock .item { padding: 4px 8px; border-radius: 3px; display: flex; justify-content: space-between; }
+.obs .dock .item.sel { background: #3a5f99; color: #fff; }
+.obs .dock .tools { display: flex; gap: 4px; padding: 3px 6px; border-top: 1px solid #3a3e49; align-items: center; }
+.obs .tbtn { width: 24px; height: 22px; display: grid; place-items: center; border-radius: 3px; font: 700 15px var(--font-body); color: #dfe2e7; background: #2f323c; }
+.obs .ctrl { display: grid; gap: 6px; padding: 8px; align-content: start; }
+.obs .ctrl div { background: #32353f; border-radius: 3px; padding: 5px 8px; text-align: center; }
+.obs .meter { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #2fa36b 0 60%, #c9a227 60% 80%, #b33a3a 80%); opacity: .5; margin: 8px; }
+.obs .addmenu { position: absolute; z-index: 3; background: #2b2e38; border: 1px solid #4a4f5c; border-radius: 4px; padding: 4px; width: 210px; box-shadow: 0 8px 20px rgba(0,0,0,.5); display: grid; animation: pop .14s ease-out; }
+.obs .addmenu div { padding: 4px 10px; border-radius: 3px; }
+.obs .hot { outline: 2px solid var(--click); outline-offset: 1px; background: #3a5f99 !important; color: #fff; }
+.obs .dlg { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #272a33; border: 1px solid #4a4f5c; border-radius: 4px; box-shadow: 0 14px 40px rgba(0,0,0,.65); animation: pop .16s ease-out; }
+.obs .dlg .dt { height: 30px; display: flex; align-items: center; padding: 0 10px; background: #f3f4f6; color: #222; font-size: 12px; gap: 6px; }
+.obs .dlg .dt span:last-child { margin-left: auto; color: #555; }
+.obs .dlg .body { padding: 10px 14px 12px; display: grid; gap: 8px; }
+.obs .row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; }
+.obs .row label { text-align: right; color: #dfe2e7; }
+.obs .dd { position: relative; background: #3b3e4a; border-radius: 3px; padding: 6px 28px 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obs .dd::after { content: "⌃⌄"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 9px; color: #aab; letter-spacing: -1px; }
+.obs .dd.changed { box-shadow: 0 0 0 2px #2fa36b; }
+.obs .ddlist { position: absolute; z-index: 5; background: #2f323c; border: 1px solid #555a68; border-radius: 3px; box-shadow: 0 8px 20px rgba(0,0,0,.5); display: grid; padding: 3px; animation: pop .12s ease-out; }
+.obs .ddlist div { padding: 5px 10px; border-radius: 2px; white-space: nowrap; }
+.obs .chk { display: flex; gap: 8px; align-items: center; padding-left: 158px; }
+.obs .chk i { width: 13px; height: 13px; border: 1px solid #8a8fa0; border-radius: 2px; display: grid; place-items: center; font-style: normal; font-size: 10px; }
+.obs .btns { display: flex; justify-content: space-between; margin-top: 4px; }
+.obs .btns div { background: #3b3e4a; border-radius: 3px; padding: 6px 14px; }
+.obs .btns .r { display: flex; gap: 8px; background: none; padding: 0; }
+.obs .ppv { width: 400px; height: 225px; margin: 0 auto; background: #000; border: 1px solid #3c404b; position: relative; overflow: hidden; }
+.mirror { position: absolute; left: 0; top: 0; width: 600px; height: 338px; transform-origin: 0 0; background: #101014; }
+.mirror .hint { position: absolute; inset: 0; background: #3c1414; color: #ffd23f; display: grid; place-items: center; text-align: center; font: 700 15px/1.45 var(--font-body); padding: 14px; }
+
+/* ---------- контроли и справочник ---------- */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: 600 13px var(--font-body); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: #46505e; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font-weight: 500; padding: 5px 10px; font-size: 12.5px; }
+.chips button.on { border-color: var(--accent); color: #fff; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.ref { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ref section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.ref h2 { font: 700 15px var(--font-display); margin: 0 0 8px; }
+.ref dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+.ref dt { white-space: nowrap; }
+.ref dd { margin: 0; color: var(--muted); }
+.ref .kbd { font-size: 11px; padding: 1px 6px; }
+.obsref { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 20px; align-items: start; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+.obsref h2 { font: 700 17px var(--font-display); margin: 0 0 8px; }
+.obsref ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; max-width: 62ch; }
+.obsref b { color: #fff; }
+.obsref figure { margin: 0; min-width: 0; }
+.obsref img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); display: block; }
+.obsref figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+@media (max-width: 820px) { .obsref { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { header h1 { font-size: 1.5rem; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>PokerStreamSlots демо</h1>
+    <p>Как се слагат, добавят и махат маси от стрийма, без да ги местиш, и как се настройва OBS. Курсорът показва къде се кликва, а иконката до него показва кой бутон на мишката.</p>
+  </header>
+
+  <div class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <div class="region-label" style="left:12px;top:16px">Твоят монитор · масите си стоят където са</div>
+      <div class="region-label" style="left:660px;top:16px">Прозорецът за стрийма · само него прихваща OBS</div>
+      <div id="desk"></div>
+
+      <div class="sw">
+        <div class="wtitle"><span>▣</span> PokerStreamSlots - Stream <span class="wb">–□×</span></div>
+        <div class="canvas" id="canvas"></div>
+      </div>
+      <div class="obs-tag"><span class="arrow">→</span> OBS: Window Capture на този прозорец (метод „Windows 10“). Зрителите виждат точно това.</div>
+
+      <div class="obs" id="obs">
+        <div class="menubar"><b>OBS</b><span>File</span><span>Edit</span><span>View</span><span>Docks</span><span>Profile</span><span>Scene Collection</span><span>Tools</span><span>Help</span></div>
+        <div class="preview" id="obsPreview"><div class="empty">Празна сцена</div></div>
+        <div class="docks">
+          <div class="dock"><h4>Scenes</h4><div class="list"><div class="item sel">Poker</div></div><div class="tools"><span class="tbtn">+</span><span class="tbtn">−</span></div></div>
+          <div class="dock"><h4>Sources</h4><div class="list" id="obsSources"></div><div class="tools"><span class="tbtn" id="obsPlus">+</span><span class="tbtn">−</span><span class="tbtn">⚙</span></div></div>
+          <div class="dock"><h4>Audio Mixer</h4><div class="list"><div class="item">Desktop Audio</div><div class="meter"></div><div class="item">Mic/Aux</div><div class="meter"></div></div><div class="tools"></div></div>
+          <div class="dock"><h4>Controls</h4><div class="ctrl"><div>Start Streaming</div><div>Start Recording</div><div>Settings</div></div><div class="tools"></div></div>
+        </div>
+        <div id="obsLayer"></div>
+      </div>
+
+      <div class="caption">
+        <div class="num" id="capNum">1<small id="capOf">ОТ 10</small></div>
+        <div class="main" id="capMain"></div>
+        <div class="how" id="capHow"></div>
+      </div>
+
+      <div class="cursor" id="cursor">
+        <svg class="arrow" viewBox="0 0 22 30"><path d="M2 1 L2 24 L8 18.5 L12 28 L16 26.3 L12 17 L20 17 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <div class="badge" id="badge"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="playBtn" type="button">❚❚ Пауза</button>
+    <button id="restartBtn" type="button">↺ Отначало</button>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <section class="obsref">
+    <div>
+      <h2>Настройка в OBS (веднъж)</h2>
+      <ol>
+        <li>Пусни <b>PokerStreamSlots.exe</b>. Отваря се прозорецът „PokerStreamSlots - Stream“.</li>
+        <li>В OBS: <b>Sources → + → Window Capture</b> → OK.</li>
+        <li><b>Window:</b> [PokerStreamSlots.exe]: PokerStreamSlots - Stream</li>
+        <li><b>Capture Method: „Windows 10 (1903 and up)“</b>. С „Automatic“ или BitBlt вместо масите се вижда жълта подсказка.</li>
+        <li>OK. Ако картината е изместена: десен клик на източника → Transform → Fit to screen.</li>
+        <li>Прозорецът за стрийма може да е зад други прозорци или на друг монитор, но не минимизиран.</li>
+      </ol>
+    </div>
+    <figure>
+      <img src="data:image/png;base64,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" alt="Properties на Window Capture в OBS: Window = PokerStreamSlots - Stream, Capture Method = Windows 10 (1903 and up)" width="713" height="602">
+      <figcaption>Така трябва да изглеждат настройките на източника.</figcaption>
+    </figure>
+  </section>
+
+  <div class="ref">
+    <section>
+      <h2>Мишка</h2>
+      <dl>
+        <dt>Среден бутон върху маса</dt><dd>Отваря менюто със слотовете. При 1 празен слот масата отива направо на стрийма.</dd>
+        <dt>Ляв клик в менюто</dt><dd>Слот = сложи масата там. Ако слотът е зает, двете маси си разменят местата.</dd>
+        <dt>Десен клик в стрийма</dt><dd>Върху маса в прозореца за стрийма: „Махни от стрийма“ и смяна на 1 / 2 / 4 маси.</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>В менюто</h2>
+      <dl>
+        <dt><span class="kbd">1</span>–<span class="kbd">4</span></dt><dd>Избор на слот.</dd>
+        <dt><span class="kbd">+</span></dt><dd>Добави маса: 1 → 2 една до друга → 4 (новите отдолу).</dd>
+        <dt><span class="kbd">−</span> / <span class="kbd">Del</span></dt><dd>Махни масата от стрийма.</dd>
+        <dt><span class="kbd">Esc</span></dt><dd>Затвори менюто.</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>Бързи клавиши</h2>
+      <dl>
+        <dt><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">1–4</span></dt><dd>Масата под курсора отива направо в слот 1–4.</dd>
+        <dt><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">0</span></dt><dd>Махни масата под курсора.</dd>
+        <dt>Автоматично свиване</dt><dd>Останат ли 2 маси от 4, стават 2 на ред. Остане ли 1, тя заема целия прозорец.</dd>
+      </dl>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- данни (примерни маси) ----------
+  const TABLES = {
+    t1: { title: "€7.50 MYSTERY XL | NL Hold'em | Level 20 | 5,000/10,000", short: "Mystery XL", felt: "#1f5fa8", board: ["K♦","3♣","4♣"], hero: ["4♦","2♦"], pot: "Pot: 2.25 BB" },
+    t2: { title: "€25 BOUNTY XL | NL Hold'em | Level 3 | 300/600", short: "Bounty XL", felt: "#6a3ea1", board: [], hero: ["Q♠","8♦"], pot: "Pot: 2.55 BB" },
+    t3: { title: "Twister €2.50 SNG | NL Hold'em | Level 4 | 30/60", short: "Twister #1", felt: "#c2611c", board: ["J♥","9♥","7♥","8♣"], hero: ["K♥","7♦"], pot: "Pot: 9.25 BB" },
+    t4: { title: "Twister €2.50 SNG | NL Hold'em | Level 2 | 15/30", short: "Twister #2", felt: "#a8791f", board: ["7♠","4♠","K♦"], hero: ["A♠","5♠"], pot: "Pot: 1.37 BB" },
+  };
+  const NAMES = [["RiverRat","18.6 BB"],["NitBot","9.3 BB"],["ShoveKing","22.1 BB"],["AceHigh77","14.5 BB"],["FoldEquity","31.0 BB"]];
+  const SEATS = [[50,8],[88,30],[88,70],[12,70],[12,30]];
+  const DESK = { t1: [12, 44], t2: [329, 44], t3: [12, 280], t4: [329, 280] };
+  const TW = 305, TH = 216;
+  const CANVAS = { x: 661, y: 44 + 29, w: 600, h: 338 }; // вътрешността на прозореца за стрийма в координати на сцената
+  const GAP = 6;
+
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage"), desk = $("desk"), canvas = $("canvas"), cursor = $("cursor"), badge = $("badge");
+
+  const card = (c) => `<span class="c${/[♥♦]/.test(c) ? " r" : ""}">${c}</span>`;
+  function tableHTML(id) {
+    const t = TABLES[id];
+    const seats = SEATS.map((p, i) => `<div class="seat" style="left:${p[0]}%;top:${p[1]}%">${NAMES[(i + id.charCodeAt(1)) % 5][0]}<b>${NAMES[(i + id.charCodeAt(1)) % 5][1]}</b></div>`).join("");
+    return `<div class="tbar"><span class="ttl">${t.title}</span><span class="live" hidden></span><span class="wbtn">–□×</span></div>
+      <div class="tbody" style="--felt:${t.felt}"><div class="oval"></div>
+        <div class="pot">${t.pot}</div><div class="board">${t.board.map(card).join("")}</div>${seats}
+        <div class="hero"><div class="cards">${t.hero.map(card).join("")}</div><div class="seat" style="position:static;transform:none">Ти<b>16.6 BB</b></div></div>
+        <div class="ended">Турнирът приключи<br>9-то място</div>
+      </div>`;
+  }
+
+  // десктоп масите
+  const deskEls = {};
+  for (const id of Object.keys(TABLES)) {
+    const el = document.createElement("div");
+    el.className = "tbl";
+    el.style.left = DESK[id][0] + "px"; el.style.top = DESK[id][1] + "px";
+    el.innerHTML = tableHTML(id);
+    desk.appendChild(el);
+    deskEls[id] = el;
+  }
+
+  // ---------- състояние (същата логика като в приложението) ----------
+  let S;
+  function resetState() { S = { layout: 1, slots: [null, null, null, null], closed: {} }; }
+
+  function assign(slot, id) {
+    const existing = S.slots.indexOf(id);
+    if (existing === slot) return;
+    const prev = S.slots[slot];
+    S.slots[slot] = id;
+    if (existing >= 0) S.slots[existing] = prev;
+  }
+  const firstFree = (n) => { for (let i = 0; i < n; i++) if (!S.slots[i]) return i; return -1; };
+  function addTable(id) {
+    let free = firstFree(S.layout);
+    if (free < 0) { const old = S.layout; S.layout = old === 1 ? 2 : 4; free = firstFree(S.layout); if (free < 0) free = old; }
+    assign(free, id);
+  }
+  function removeTable(id) {
+    const i = S.slots.indexOf(id);
+    if (i < 0) return;
+    S.slots[i] = null;
+    const left = S.slots.slice(0, S.layout).filter(Boolean);
+    if (!left.length) return;
+    const target = left.length === 1 ? 1 : left.length === 2 ? 2 : 4;
+    if (target >= S.layout) return;
+    S.slots = [null, null, null, null];
+    S.layout = target;
+    left.forEach((t, k) => (S.slots[k] = t));
+  }
+
+  // ---------- рисуване на прозореца за стрийма ----------
+  function slotRects(layout) {
+    const [cols, rows] = layout === 1 ? [1, 1] : layout === 2 ? [2, 1] : [2, 2];
+    const w = (CANVAS.w - GAP * (cols + 1)) / cols, h = (CANVAS.h - GAP * (rows + 1)) / rows;
+    return Array.from({ length: layout }, (_, i) => ({ x: GAP + (i % cols) * (w + GAP), y: GAP + Math.floor(i / cols) * (h + GAP), w, h }));
+  }
+  function fit(r) {
+    const s = Math.min(r.w / TW, r.h / TH);
+    return { s, x: r.x + (r.w - TW * s) / 2, y: r.y + (r.h - TH * s) / 2 };
+  }
+  const thumbs = {};
+  function render() {
+    // десктоп: „НА СТРИЙМА · слот N“
+    for (const id in deskEls) {
+      const live = deskEls[id].querySelector(".live");
+      const i = S.slots.slice(0, S.layout).indexOf(id);
+      live.hidden = i < 0;
+      live.textContent = i < 0 ? "" : `● НА СТРИЙМА · ${i + 1}`;
+    }
+    // празни слотове
+    canvas.querySelectorAll(".ph").forEach((p) => p.remove());
+    const rects = slotRects(S.layout);
+    rects.forEach((r, i) => {
+      if (S.slots[i]) return;
+      const p = document.createElement("div");
+      p.className = "ph";
+      Object.assign(p.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+      p.textContent = `Слот ${i + 1}`;
+      canvas.prepend(p);
+    });
+    // маси в слотовете (плъзгат се при смяна на оформлението)
+    const shown = new Set();
+    rects.forEach((r, i) => {
+      const id = S.slots[i];
+      if (!id) return;
+      shown.add(id);
+      let th = thumbs[id];
+      const f = fit(r);
+      if (!th) {
+        th = document.createElement("div");
+        th.className = "thumb out";
+        th.innerHTML = `<div class="tbl">${tableHTML(id)}</div>`;
+        th.style.left = f.x + "px"; th.style.top = f.y + "px"; th.style.transform = `scale(${f.s})`;
+        canvas.appendChild(th);
+        thumbs[id] = th;
+        requestAnimationFrame(() => th.classList.remove("out"));
+      }
+      th.style.left = f.x + "px"; th.style.top = f.y + "px"; th.style.transform = `scale(${f.s})`;
+    });
+    for (const id in thumbs) if (!shown.has(id)) { const th = thumbs[id]; delete thumbs[id]; th.classList.add("out"); setTimeout(() => th.remove(), instant ? 0 : 420); }
+  }
+
+  // ---------- плейър ----------
+  let instant = false, paused = false, run = null;
+  const CANCEL = Symbol("cancel");
+  async function sleep(ms) {
+    if (instant) return;
+    const r = run;
+    let left = ms;
+    while (left > 0) {
+      if (!r || r.cancelled) throw CANCEL;
+      const t = Math.min(40, left);
+      await new Promise((res) => setTimeout(res, t));
+      if (!paused) left -= t;
+    }
+    if (r.cancelled) throw CANCEL;
+  }
+
+  let cx = 600, cy = 520;
+  async function moveTo(x, y, ms = 750) {
+    cursor.style.transitionDuration = instant ? "0ms" : ms + "ms";
+    cursor.style.left = x + "px"; cursor.style.top = y + "px";
+    cx = x; cy = y;
+    await sleep(ms + 80);
+  }
+  function stageScale() { return stage.getBoundingClientRect().width / 1280; }
+  function centerOf(el) {
+    const s = stageScale(), sr = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return [(r.left - sr.left + r.width / 2) / s, (r.top - sr.top + r.height / 2) / s];
+  }
+  const moveToEl = (el, ms) => moveTo(...centerOf(el), ms);
+  const moveToTable = (id, ms) => moveTo(DESK[id][0] + TW / 2 + 30, DESK[id][1] + TH / 2 + 18, ms);
+
+  const MOUSE = (btn) => `<svg class="mouse" width="20" height="30" viewBox="0 0 20 30">
+      <path class="${btn === "left" ? "on" : ""}" d="M10 1 C4 1 1.5 4.5 1.5 10 L1.5 12 L10 12 Z"/>
+      <path class="${btn === "right" ? "on" : ""}" d="M10 1 C16 1 18.5 4.5 18.5 10 L18.5 12 L10 12 Z"/>
+      <path d="M1.5 12 L18.5 12 L18.5 20 C18.5 26 15 29 10 29 C5 29 1.5 26 1.5 20 Z"/>
+      <rect class="${btn === "middle" ? "on" : ""}" x="8" y="4" width="4" height="7" rx="2"/></svg>`;
+  const LABEL = { left: "Ляв клик", middle: "Среден бутон", right: "Десен клик" };
+
+  async function click(btn, hotEl) {
+    if (instant) return;
+    badge.innerHTML = MOUSE(btn) + LABEL[btn];
+    badge.classList.add("show");
+    if (hotEl) hotEl.classList.add("hot");
+    await sleep(350);
+    const rp = document.createElement("div");
+    rp.className = "ripple"; rp.style.left = cx + "px"; rp.style.top = cy + "px";
+    stage.appendChild(rp);
+    setTimeout(() => rp.remove(), 800);
+    await sleep(450);
+    badge.classList.remove("show");
+    if (hotEl) hotEl.classList.remove("hot");
+  }
+  async function keys(list) {
+    if (instant) return;
+    badge.innerHTML = `<span class="keys">${list.map((k) => `<span class="kbd">${k}</span>`).join("+")}</span>`;
+    badge.classList.add("show");
+    await sleep(1300);
+    badge.classList.remove("show");
+  }
+
+  // модалчето
+  let pickerEl = null;
+  function showPicker(id) {
+    hidePicker();
+    const t = TABLES[id];
+    const onStream = S.slots.slice(0, S.layout).includes(id);
+    const canAdd = S.layout < 4 || firstFree(4) >= 0;
+    const cols = S.layout === 1 ? 1 : 2;
+    const el = document.createElement("div");
+    el.className = "picker";
+    el.style.width = (S.layout === 2 ? 290 : S.layout === 1 ? 240 : 270) + "px";
+    const sub = S.layout === 1 ? "1 = замени · + = добави · Esc = отказ" : `слот 1–${S.layout}${canAdd ? " · + = добави" : ""} · Esc = отказ`;
+    let html = `<div class="ph1">${t.title}</div><div class="ph2">PokerClient.exe · ${sub}</div><div class="grid" style="grid-template-columns:repeat(${cols},1fr)">`;
+    for (let i = 0; i < S.layout; i++) {
+      const occ = S.slots[i];
+      html += `<div class="slot${occ === id ? " here" : ""}" data-slot="${i}">${i + 1}<small>${occ ? TABLES[occ].short : "празен"}</small></div>`;
+    }
+    html += `</div>`;
+    if (onStream) html += `<div class="act rem">−  Махни от стрийма</div>`;
+    if (canAdd) {
+      const txt = S.layout === 1 ? "+  Добави маса (стават 2)" : S.layout === 2 && S.slots[0] && S.slots[1] ? "+  Добави маса (стават 4)" : "+  Добави маса";
+      html += `<div class="act add">${txt}</div>`;
+    }
+    el.innerHTML = html;
+    stage.appendChild(el);
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(1272 - w, cx - w / 2)) + "px";
+    el.style.top = Math.max(8, Math.min(712 - h, cy - 26)) + "px";
+    pickerEl = el;
+    return { slots: [...el.querySelectorAll(".slot")], add: el.querySelector(".add"), rem: el.querySelector(".rem") };
+  }
+  function hidePicker() { if (pickerEl) { pickerEl.remove(); pickerEl = null; } }
+
+  let menuEl = null;
+  function showMenu(id) {
+    hideMenu();
+    const el = document.createElement("div");
+    el.className = "menu";
+    el.innerHTML = `<div class="dim">${TABLES[id].short}</div><div class="rm">−  Махни от стрийма</div><div class="sep"></div><div>1 маса</div><div>2 маси</div><div>✓ 4 маси</div><div class="sep"></div><div>Изчисти слотовете</div>`;
+    el.style.left = cx + 4 + "px"; el.style.top = Math.min(cy + 4, 712 - 220) + "px";
+    stage.appendChild(el);
+    menuEl = el;
+    return { rm: el.querySelector(".rm") };
+  }
+  function hideMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+
+  function cap(main, how) { $("capMain").textContent = main; $("capHow").textContent = how || ""; }
+  function slotCenter(id) {
+    const i = S.slots.indexOf(id), r = slotRects(S.layout)[i];
+    return [CANVAS.x + r.x + r.w / 2, CANVAS.y + r.y + r.h / 2];
+  }
+
+  // ---------- OBS (анимирана настройка) ----------
+  const obs = $("obs"), obsLayer = $("obsLayer"), obsPreview = $("obsPreview"), obsSources = $("obsSources");
+  const HINT = `<div class="hint">Масата е тук, но OBS не я вижда.<br><br>Properties → Capture Method:<br>„Windows 10 (1903 and up)“</div>`;
+
+  /** Копие на прозореца за стрийма, както го вижда OBS. "bitblt" = вместо масите жълтата подсказка. */
+  function mirror(mode, width) {
+    const m = document.createElement("div");
+    m.className = "mirror";
+    m.innerHTML = canvas.innerHTML;
+    m.querySelectorAll(".thumb").forEach((t) => {
+      t.classList.remove("out");
+      if (mode === "bitblt") t.querySelector(".tbl").innerHTML = HINT;
+    });
+    m.style.transform = `scale(${width / 600})`;
+    return m;
+  }
+  function rectIn(el) {
+    const s = stageScale(), o = obs.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x: (r.left - o.left) / s, y: (r.top - o.top) / s, w: r.width / s, h: r.height / s };
+  }
+  function resetObs() {
+    obs.classList.remove("show");
+    obsLayer.innerHTML = "";
+    obsSources.innerHTML = "";
+    obsPreview.innerHTML = `<div class="empty">Празна сцена</div>`;
+  }
+  function showAddMenu() {
+    const items = ["Audio Input Capture", "Browser", "Color Source", "Display Capture", "Game Capture", "Image", "Media Source", "Text (GDI+)", "Video Capture Device", "Window Capture"];
+    const m = document.createElement("div");
+    m.className = "addmenu";
+    m.innerHTML = items.map((t) => `<div>${t}</div>`).join("");
+    obsLayer.appendChild(m);
+    const p = rectIn($("obsPlus"));
+    m.style.left = p.x + "px";
+    m.style.top = p.y - m.offsetHeight - 6 + "px";
+    return [...m.children];
+  }
+  function showCreate() {
+    obsLayer.innerHTML = `<div class="dlg" style="width:360px"><div class="dt"><span>Create/Select Source</span><span>×</span></div>
+      <div class="body"><div>◉ Create new</div><div class="dd" style="padding-right:10px">PokerStreamSlots</div>
+      <div class="chk" style="padding-left:0"><i>✓</i> Make source visible</div>
+      <div class="btns"><div style="background:none"></div><div class="r"><div id="createOk">OK</div><div>Cancel</div></div></div></div></div>`;
+    return $("createOk");
+  }
+  function showProps() {
+    obsLayer.innerHTML = `<div class="dlg" style="width:640px"><div class="dt"><span>Properties for 'PokerStreamSlots'</span><span>×</span></div>
+      <div class="body"><div class="ppv" id="ppv" style="width:320px;height:180px"></div>
+        <div class="row"><label>Window</label><div class="dd" id="ddWin">[chrome.exe]: New Tab - Google Chrome</div></div>
+        <div class="row"><label>Capture Method</label><div class="dd" id="ddMeth">Automatic</div></div>
+        <div class="row"><label>Window Match Priority</label><div class="dd">Match title, otherwise find window of same type</div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+          <div class="chk"><i></i> Capture Audio (BETA)</div><div class="chk" style="padding-left:0"><i>✓</i> Capture Cursor</div>
+          <div class="chk"><i>✓</i> Client Area</div><div class="chk" style="padding-left:0"><i></i> Force SDR</div></div>
+        <div class="btns"><div>Defaults</div><div class="r"><div id="propOk">OK</div><div>Cancel</div></div></div></div></div>`;
+    setPpv("chrome");
+  }
+  function setPpv(mode) {
+    const p = $("ppv");
+    p.innerHTML = "";
+    if (mode === "chrome") p.innerHTML = `<div style="position:absolute;inset:0;background:#dfe3ea;display:grid;place-items:center;color:#556;font:600 13px var(--font-body)">Google Chrome</div>`;
+    else p.appendChild(mirror(mode, 320));
+  }
+  function openList(dd, items) {
+    const r = rectIn(dd);
+    const l = document.createElement("div");
+    l.className = "ddlist";
+    Object.assign(l.style, { left: r.x + "px", top: r.y + r.h + 2 + "px", width: r.w + "px" });
+    l.innerHTML = items.map((t) => `<div>${t}</div>`).join("");
+    obsLayer.appendChild(l);
+    return [...l.children];
+  }
+  const closeLists = () => obsLayer.querySelectorAll(".ddlist").forEach((l) => l.remove());
+
+  // ---------- стъпките ----------
+  const STEPS = [
+    { name: "Начало", run: async () => {
+      cap("Играеш на 4 маси. Вдясно е прозорецът за стрийма, а OBS прихваща само него.", "Масите не се местят никъде.");
+      await moveTo(560, 470, 600); await sleep(3200);
+    }},
+    { name: "Първа маса", run: async () => {
+      cap("Посочи масата и натисни средния бутон. При 1 празен слот масата отива направо на стрийма.", "Среден бутон върху масата");
+      await moveToTable("t1"); await click("middle");
+      assign(0, "t1"); render(); await sleep(2400);
+    }},
+    { name: "+ Втора маса", run: async () => {
+      cap("Среден бутон върху друга маса отваря менюто. „+ Добави маса“ слага втора маса до първата.", "Среден бутон → ляв клик на „+ Добави маса“");
+      await moveToTable("t2"); await click("middle");
+      const p = showPicker("t2"); await sleep(1100);
+      await moveToEl(p.add, 600); await click("left", p.add);
+      hidePicker(); addTable("t2"); render(); await sleep(2400);
+    }},
+    { name: "+ Стават 4", run: async () => {
+      cap("Още един „+“ и стриймът става 2×2. Първите две маси остават горе, а новата отива долу.", "Среден бутон → ляв клик на „+ Добави маса“");
+      await moveToTable("t3"); await click("middle");
+      const p = showPicker("t3"); await sleep(1100);
+      await moveToEl(p.add, 600); await click("left", p.add);
+      hidePicker(); addTable("t3"); render(); await sleep(2400);
+    }},
+    { name: "Бърз клавиш", run: async () => {
+      cap("Още по-бързо: посочи масата и натисни Ctrl+Alt+цифра. Масата отива направо в този слот, без меню.", "Ctrl + Alt + 4 с курсор върху масата");
+      await moveToTable("t4"); await keys(["Ctrl", "Alt", "4"]);
+      assign(3, "t4"); render(); await sleep(2400);
+    }},
+    { name: "Размяна", run: async () => {
+      cap("Избереш ли зает слот, двете маси си разменят местата. Тук Twister #2 отива в слот 1.", "Среден бутон → ляв клик на слот 1");
+      await moveToTable("t4"); await click("middle");
+      const p = showPicker("t4"); await sleep(1100);
+      await moveToEl(p.slots[0], 600); await click("left", p.slots[0]);
+      hidePicker(); assign(0, "t4"); render(); await sleep(2600);
+    }},
+    { name: "Махни (десен клик)", run: async () => {
+      cap("Десен клик върху маса в прозореца за стрийма → „Махни от стрийма“. При 3 маси останалите не се разместват.", "Десен клик върху масата в стрийма → ляв клик");
+      await moveTo(...slotCenter("t2")); await click("right");
+      const m = showMenu("t2"); await sleep(900);
+      await moveToEl(m.rm, 500); await click("left", m.rm);
+      hideMenu(); removeTable("t2"); render(); await sleep(2600);
+    }},
+    { name: "Турнирът свърши", run: async () => {
+      cap("Турнирът свърши и масата се затвори. Останаха 2 маси и стриймът сам ги прави 2 на един ред.", "Без клик: става автоматично");
+      await moveTo(600, 470, 600);
+      deskEls.t3.querySelector(".ended").classList.add("show"); await sleep(1600);
+      deskEls.t3.classList.add("closing"); await sleep(600);
+      removeTable("t3"); render(); await sleep(2600);
+    }},
+    { name: "Остава 1", run: async () => {
+      cap("Махни още една маса с „−“ от менюто. Остава 1 маса и тя заема целия прозорец.", "Среден бутон → ляв клик на „− Махни от стрийма“");
+      await moveToTable("t1"); await click("middle");
+      const p = showPicker("t1"); await sleep(1100);
+      await moveToEl(p.rem, 600); await click("left", p.rem);
+      hidePicker(); removeTable("t1"); render(); await sleep(2600);
+    }},
+    { name: "OBS: добави източник", run: async () => {
+      cap("Настройка в OBS, прави се веднъж: в Sources натисни „+“ и избери Window Capture.", "Ляв клик на „+“ → Window Capture → OK");
+      obs.classList.add("show"); await sleep(900);
+      const plus = $("obsPlus");
+      await moveToEl(plus); await click("left", plus);
+      const items = showAddMenu(); await sleep(800);
+      const wc = items[items.length - 1];
+      await moveToEl(wc, 600); await click("left", wc);
+      const ok = showCreate(); await sleep(1100);
+      await moveToEl(ok, 600); await click("left", ok);
+      obsSources.innerHTML = `<div class="item sel"><span>PokerStreamSlots</span><span>◉</span></div>`;
+      showProps(); await sleep(1500);
+    }},
+    { name: "OBS: избери прозореца", run: async () => {
+      cap("Window: избери [PokerStreamSlots.exe]: PokerStreamSlots - Stream. С метод „Automatic“ масите още не се виждат и излиза жълтата подсказка.", "Ляв клик на Window → PokerStreamSlots - Stream");
+      const dd = $("ddWin");
+      await moveToEl(dd); await click("left", dd);
+      const its = openList(dd, ["[chrome.exe]: New Tab - Google Chrome", "[PokerClient.exe]: Inbet", "[PokerStreamSlots.exe]: PokerStreamSlots - Stream", "[Discord.exe]: Discord"]);
+      await sleep(800);
+      await moveToEl(its[2], 500); await click("left", its[2]);
+      closeLists();
+      dd.textContent = "[PokerStreamSlots.exe]: PokerStreamSlots - Stream"; dd.classList.add("changed");
+      setPpv("bitblt"); await sleep(3400);
+    }},
+    { name: "OBS: Capture Method", run: async () => {
+      cap("Capture Method: смени „Automatic“ на „Windows 10 (1903 and up)“. Сега масите се виждат.", "Ляв клик на Capture Method → Windows 10 (1903 and up)");
+      const dd = $("ddMeth");
+      await moveToEl(dd); await click("left", dd);
+      const its = openList(dd, ["Automatic", "BitBlt (Windows 7 and up)", "Windows 10 (1903 and up)"]);
+      await sleep(800);
+      await moveToEl(its[2], 500); await click("left", its[2]);
+      closeLists();
+      dd.textContent = "Windows 10 (1903 and up)"; dd.classList.add("changed");
+      setPpv("wgc"); await sleep(3400);
+    }},
+    { name: "OBS: готово", run: async () => {
+      cap("OK и готово. OBS показва прозореца за стрийма с масите. Той може да е зад други прозорци, но не минимизиран.", "Ляв клик на OK");
+      const ok = $("propOk");
+      await moveToEl(ok, 600); await click("left", ok);
+      obsLayer.innerHTML = "";
+      obsPreview.innerHTML = ""; obsPreview.appendChild(mirror("wgc", 480));
+      await sleep(3800);
+    }},
+    { name: "Обобщение", run: async () => {
+      obs.classList.remove("show");
+      cap("Среден бутон = меню · „+“ = добави маса · „−“ или десен клик в стрийма = махни · Ctrl+Alt+1–4 = направо в слот.", "Демото започва отначало след малко.");
+      await moveTo(560, 470, 600); await sleep(5500);
+    }},
+  ];
+
+  // чипове за стъпките
+  const chips = $("chips");
+  STEPS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = `${i + 1}. ${s.name}`;
+    b.addEventListener("click", () => start(i));
+    chips.appendChild(b);
+  });
+  function markStep(i) {
+    $("capNum").firstChild.nodeValue = String(i + 1);
+    $("capOf").textContent = `ОТ ${STEPS.length}`;
+    [...chips.children].forEach((b, k) => b.classList.toggle("on", k === i));
+  }
+
+  function resetScene() {
+    hidePicker(); hideMenu(); resetObs();
+    badge.classList.remove("show");
+    for (const id in thumbs) { thumbs[id].remove(); delete thumbs[id]; }
+    for (const id in deskEls) { deskEls[id].classList.remove("closing"); deskEls[id].querySelector(".ended").classList.remove("show"); }
+    resetState(); render();
+  }
+
+  async function start(from = 0) {
+    if (run) run.cancelled = true;
+    const me = (run = { cancelled: false });
+    resetScene();
+    try {
+      // превъртаме мигновено до избраната стъпка
+      stage.classList.add("instant"); instant = true;
+      for (let i = 0; i < from; i++) await STEPS[i].run();
+      instant = false;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      stage.classList.remove("instant");
+      for (let i = from; i < STEPS.length; i++) {
+        if (me.cancelled) return;
+        markStep(i);
+        await STEPS[i].run();
+      }
+      if (!me.cancelled) start(0);
+    } catch (e) {
+      instant = false; stage.classList.remove("instant");
+      if (e !== CANCEL) console.error(e);
+    }
+  }
+
+  // мащабиране на сцената
+  const vp = $("viewport");
+  const fitStage = () => { stage.style.transform = `scale(${vp.clientWidth / 1280})`; };
+  new ResizeObserver(fitStage).observe(vp); fitStage();
+
+  const playBtn = $("playBtn");
+  function setPaused(p) { paused = p; playBtn.textContent = p ? "▶ Пусни" : "❚❚ Пауза"; }
+  playBtn.addEventListener("click", () => setPaused(!paused));
+  $("restartBtn").addEventListener("click", () => { setPaused(false); start(0); });
+
+  cursor.style.left = cx + "px"; cursor.style.top = cy + "px";
+  resetState(); render(); markStep(0);
+  cap("Играеш на 4 маси. Вдясно е прозорецът за стрийма, а OBS прихваща само него.", "Масите не се местят никъде.");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPaused(true);
+  start(0);
+})();
+</script>
